@@ -6,18 +6,20 @@ FROM alpine:3.18 AS builder
 RUN apk add --no-cache \
     g++ \
     make \
+    cmake \
     libc-dev \
     linux-headers \
-    musl-dev
+    musl-dev \
+    git
 
 # Set working directory
 WORKDIR /build
 
-# Copy simple test client for Docker environment validation
-COPY docker/test-client.cpp ./
+# Copy the real speedtest client source
+COPY docker/real-speedtest-client.cpp ./
 
-# Build the simple test client
-RUN g++ -std=c++14 -Wall -Wextra -O2 -pthread test-client.cpp -o speedtest-client
+# Build the real BitTorrent-like speedtest client
+RUN g++ -std=c++14 -Wall -Wextra -O2 -pthread real-speedtest-client.cpp -o speedtest-client
 
 # Verify the build
 RUN ls -la speedtest-client && ./speedtest-client --help
@@ -43,7 +45,7 @@ RUN adduser -D -s /bin/bash speedtest
 RUN mkdir -p /app/bin /app/scripts /app/results /app/config
 WORKDIR /app
 
-# Copy the compiled client from builder stage
+# Copy the compiled real client from builder stage
 COPY --from=builder /build/speedtest-client /app/bin/
 
 # Copy network configuration scripts
@@ -93,11 +95,11 @@ ENV JITTER_MS="0"
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD /app/bin/speedtest-client --help > /dev/null || exit 1
+    CMD /app/bin/speedtest-client --help > /dev/null 2>&1 || exit 1
 
-# Default command
+# Default command - run speedtest with entrypoint handling
 ENTRYPOINT ["/app/scripts/client-entrypoint.sh"]
-CMD ["/app/bin/speedtest-client", "--help"]
+CMD []
 
 # Labels
 LABEL maintainer="Speedtest Framework" \

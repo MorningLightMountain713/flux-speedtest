@@ -1,6 +1,5 @@
 # BitTorrent-like Speedtest Framework - Docker Compose Configuration
 # Supports 1 client testing against multiple servers with network simulation
-version: '3.8'
 
 networks:
   speedtest-net:
@@ -40,11 +39,11 @@ services:
       - BUFFER_SIZE=${BUFFER_SIZE:-1048576}
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:$$CONTROL_PORT/health"]
+      test: ["CMD", "sh", "-c", "curl -f http://localhost:$$(( $$CONTROL_PORT + 1000 ))/health"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 5s
+      start_period: 10s
 
   # Primary server (high-performance fiber)
   server-1:
@@ -183,7 +182,6 @@ services:
 # Additional compose files for different scenarios
 ---
 # docker-compose.stress-test.yml - for 20+ server stress testing
-version: '3.8'
 
 x-server-template: &server-stress
   <<: *server-template

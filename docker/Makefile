@@ -12,6 +12,9 @@ STRESS_COMPOSE_FILE := docker-compose.stress-test.yml
 PROJECT_NAME := speedtest
 BUILD_ARGS := --no-cache
 
+# Docker Compose command detection
+DOCKER_COMPOSE := $(shell command -v docker-compose 2>/dev/null || echo "docker compose")
+
 # Colors for output
 GREEN := \033[0;32m
 YELLOW := \033[1;33m
@@ -87,12 +90,12 @@ rebuild: clean-images build
 # Environment management
 up:
 	@echo "$(GREEN)Starting basic environment (3 servers)...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) up -d server-1 server-2 server-3
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) up -d server-1 server-2 server-3
 	@echo "$(GREEN)Environment started. Use 'make status' to check health$(NC)"
 
 up-stress:
 	@echo "$(GREEN)Starting stress test environment (10+ servers)...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) \
 		--profile stress-test up -d \
 		server-1 server-2 server-3 server-4 server-5 \
 		server-6 server-7 server-8 server-9 server-10
@@ -100,11 +103,11 @@ up-stress:
 
 up-monitoring:
 	@echo "$(GREEN)Starting environment with monitoring...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) --profile monitoring up -d
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile monitoring up -d
 
 down:
 	@echo "$(YELLOW)Stopping all services...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) \
 		--profile default --profile stress-test --profile monitoring \
 		down --remove-orphans
 	@echo "$(GREEN)All services stopped$(NC)"
@@ -134,16 +137,16 @@ test-network:
 
 run-client:
 	@echo "$(GREEN)Running speedtest client...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) run --rm client
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) run --rm client
 
 run-client-json:
 	@echo "$(GREEN)Running speedtest client (JSON output)...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) run --rm -e JSON_OUTPUT=true client
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) run --rm -e JSON_OUTPUT=true client
 
 # Monitoring targets
 status:
 	@echo "$(GREEN)Container Status:$(NC)"
-	@docker-compose -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) ps || true
+	@$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) ps || true
 	@echo ""
 	@echo "$(GREEN)Network Status:$(NC)"
 	@docker network ls | grep speedtest || echo "No speedtest networks found"
@@ -160,13 +163,13 @@ health:
 	done
 
 logs:
-	docker-compose -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) logs -f
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) logs -f
 
 logs-client:
-	docker-compose -f $(COMPOSE_FILE) logs -f client
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) logs -f client
 
 logs-server:
-	docker-compose -f $(COMPOSE_FILE) logs -f server-1 server-2 server-3
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) logs -f server-1 server-2 server-3
 
 stats:
 	@echo "$(GREEN)Resource Usage:$(NC)"
@@ -177,7 +180,7 @@ stats:
 # Maintenance targets
 clean:
 	@echo "$(YELLOW)Cleaning up containers, networks, and volumes...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) \
 		--profile default --profile stress-test --profile monitoring \
 		down --remove-orphans --volumes
 	docker system prune -f
@@ -202,17 +205,17 @@ update:
 
 validate:
 	@echo "$(GREEN)Validating Docker configuration...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) config
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) config
 	@if [ -f $(STRESS_COMPOSE_FILE) ]; then \
 		echo "Validating stress test configuration..."; \
-		docker-compose -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) config; \
+		$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(STRESS_COMPOSE_FILE) config; \
 	fi
 	@echo "$(GREEN)Configuration validation completed$(NC)"
 
 # Configuration targets
 config:
 	@echo "$(GREEN)Docker Compose Configuration:$(NC)"
-	docker-compose -f $(COMPOSE_FILE) config
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) config
 
 env:
 	@echo "$(GREEN)Environment Variables:$(NC)"
@@ -226,17 +229,17 @@ dev-build:
 
 dev-up:
 	@echo "$(GREEN)Starting development environment...$(NC)"
-	DEVELOPMENT_MODE=true docker-compose -f $(COMPOSE_FILE) up -d
+	DEVELOPMENT_MODE=true $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) up -d
 	@echo "$(GREEN)Development environment started with debug ports exposed$(NC)"
 
 # Interactive targets
 shell-client:
 	@echo "$(GREEN)Starting interactive client shell...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) run --rm client /bin/bash
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) run --rm client /bin/bash
 
 shell-server:
 	@echo "$(GREEN)Starting interactive server shell...$(NC)"
-	docker-compose -f $(COMPOSE_FILE) run --rm server-1 /bin/bash
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) run --rm server-1 /bin/bash
 
 # Benchmark targets
 benchmark:
@@ -250,7 +253,7 @@ benchmark-stress:
 	@echo "$(GREEN)Running stress test benchmark...$(NC)"
 	$(MAKE) up-stress
 	@sleep 20
-	time docker-compose run --rm \
+	time $(DOCKER_COMPOSE) run --rm \
 		-e SPEEDTEST_DURATION=30 \
 		-e SPEEDTEST_PEERS=10 \
 		-e JSON_OUTPUT=true \

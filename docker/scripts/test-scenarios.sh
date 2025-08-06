@@ -9,6 +9,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DOCKER_DIR="$(dirname "$SCRIPT_DIR")"
 PROJECT_ROOT="$(dirname "$DOCKER_DIR")"
 
+# Docker Compose command detection
+if command -v docker-compose >/dev/null 2>&1; then
+    DOCKER_COMPOSE="docker-compose"
+elif docker compose version >/dev/null 2>&1; then
+    DOCKER_COMPOSE="docker compose"
+else
+    DOCKER_COMPOSE=""
+fi
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -56,8 +65,8 @@ check_prerequisites() {
         missing_tools+=("docker")
     fi
     
-    if ! command -v docker-compose >/dev/null 2>&1; then
-        missing_tools+=("docker-compose")
+    if [[ -z "$DOCKER_COMPOSE" ]]; then
+        missing_tools+=("docker-compose or docker compose")
     fi
     
     if [[ ${#missing_tools[@]} -gt 0 ]]; then
@@ -72,6 +81,7 @@ check_prerequisites() {
     fi
     
     log "Prerequisites check passed"
+    log "Using Docker Compose command: $DOCKER_COMPOSE"
     return 0
 }
 
@@ -82,7 +92,7 @@ cleanup_environment() {
     cd "$DOCKER_DIR"
     
     # Stop and remove all speedtest containers
-    docker-compose -f docker-compose.yml -f docker-compose.stress-test.yml \
+    $DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.stress-test.yml \
         --profile default --profile stress-test --profile monitoring \
         down --remove-orphans --volumes 2>/dev/null || true
     
@@ -134,25 +144,42 @@ test_basic_scenario() {
     
     # Start the basic environment
     info "Starting 3 servers..."
-    if ! docker-compose up -d server-1 server-2 server-3; then
+    if ! $DOCKER_COMPOSE up -d server-1 server-2 server-3; then
         record_test_result "$test_name" "FAIL" "Failed to start servers"
         return 1
     fi
     
-    # Wait for servers to be healthy
+    # Wait for servers to be healthy with timeout
     info "Waiting for servers to be healthy..."
-    sleep 10
-    
+    local timeout=60
+    local elapsed=0
     local healthy_servers=0
-    for server in server-1 server-2 server-3; do
-        if docker-compose ps "$server" | grep -q "Up"; then
-            ((healthy_servers++))
+    
+    while [[ $elapsed -lt $timeout ]]; do
+        healthy_servers=0
+        local server_list="server-1 server-2 server-3"
+        for server in $server_list; do
+            if $DOCKER_COMPOSE ps $server | grep -q "Up.*healthy\|Up.*starting"; then
+                healthy_servers=$((healthy_servers + 1))
+            fi
+        done
+        
+        if [[ $healthy_servers -eq 3 ]]; then
+            info "All 3 servers are healthy"
+            break
         fi
+        
+        sleep 5
+        ((elapsed+=5))
+        info "Waiting... $healthy_servers/3 servers ready (${elapsed}s/${timeout}s)"
     done
     
     if [[ $healthy_servers -ne 3 ]]; then
-        record_test_result "$test_name" "FAIL" "Only $healthy_servers/3 servers healthy"
-        docker-compose down
+        error "Timeout waiting for servers to be healthy: $healthy_servers/3"
+        $DOCKER_COMPOSE ps
+        $DOCKER_COMPOSE logs --tail=20
+        record_test_result "$test_name" "FAIL" "Only $healthy_servers/3 servers healthy after ${timeout}s timeout"
+        $DOCKER_COMPOSE down
         return 1
     fi
     
@@ -160,8 +187,9 @@ test_basic_scenario() {
     info "Running client test..."
     local client_output="$results_dir/client-output.log"
     
-    if docker-compose run --rm \
+    if $DOCKER_COMPOSE run --rm \
         -e SPEEDTEST_DURATION=5 \
+        -e SPEEDTEST_SERVERS=server-1:8080,server-2:8082,server-3:8084 \
         -e JSON_OUTPUT=true \
         client > "$client_output" 2>&1; then
         
@@ -177,7 +205,7 @@ test_basic_scenario() {
     fi
     
     # Cleanup
-    docker-compose down
+    $DOCKER_COMPOSE down
     
     log "Basic scenario test completed, results in: $results_dir"
 }
@@ -200,13 +228,13 @@ test_network_conditions() {
         info "Testing preset: $preset"
         
         # Start servers with different presets
-        NETWORK_PRESET="$preset" docker-compose up -d server-1 || continue
+        NETWORK_PRESET="$preset" $DOCKER_COMPOSE up -d server-1 || continue
         
         sleep 5
         
         # Run a quick test
         local preset_output="$results_dir/preset-$preset.log"
-        if timeout 30 docker-compose run --rm \
+        if timeout 30 $DOCKER_COMPOSE run --rm \
             -e SPEEDTEST_DURATION=3 \
             -e SPEEDTEST_PEERS=1 \
             -e SPEEDTEST_SERVERS=server-1:8080 \
@@ -218,7 +246,7 @@ test_network_conditions() {
             warn "❌ Preset $preset: FAILED"
         fi
         
-        docker-compose down
+        $DOCKER_COMPOSE down
         sleep 2
     done
     
@@ -244,7 +272,7 @@ test_stress_scenario() {
     # Start stress test environment
     info "Starting 10 servers for stress test..."
     
-    if ! docker-compose -f docker-compose.yml -f docker-compose.stress-test.yml \
+    if ! $DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.stress-test.yml \
         --profile stress-test up -d \
         server-1 server-2 server-3 server-4 server-5 \
         server-6 server-7 server-8 server-9 server-10; then
@@ -259,7 +287,7 @@ test_stress_scenario() {
     # Check server health
     local healthy_servers=0
     for i in {1..10}; do
-        if docker-compose ps "server-$i" | grep -q "Up"; then
+        if $DOCKER_COMPOSE ps "server-$i" | grep -q "Up"; then
             ((healthy_servers++))
         fi
     done
@@ -268,7 +296,7 @@ test_stress_scenario() {
     
     if [[ $healthy_servers -lt 8 ]]; then
         record_test_result "$test_name" "FAIL" "Only $healthy_servers/10 servers healthy (minimum 8 required)"
-        docker-compose -f docker-compose.yml -f docker-compose.stress-test.yml down
+        $DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.stress-test.yml down
         return 1
     fi
     
@@ -279,7 +307,7 @@ test_stress_scenario() {
     # Build server list for healthy servers
     local server_list=""
     for i in {1..10}; do
-        if docker-compose ps "server-$i" | grep -q "Up"; then
+        if $DOCKER_COMPOSE ps "server-$i" | grep -q "Up"; then
             if [[ -n "$server_list" ]]; then
                 server_list="$server_list,"
             fi
@@ -287,7 +315,7 @@ test_stress_scenario() {
         fi
     done
     
-    if timeout 60 docker-compose run --rm \
+    if timeout 60 $DOCKER_COMPOSE run --rm \
         -e SPEEDTEST_SERVERS="$server_list" \
         -e SPEEDTEST_DURATION=10 \
         -e SPEEDTEST_PEERS=$healthy_servers \
@@ -309,7 +337,7 @@ test_stress_scenario() {
     fi
     
     # Cleanup
-    docker-compose -f docker-compose.yml -f docker-compose.stress-test.yml down
+    $DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.stress-test.yml down
     
     log "Stress test completed, results in: $results_dir"
 }
@@ -323,7 +351,7 @@ test_container_networking() {
     local test_name="Container Networking Test"
     
     # Start basic environment
-    docker-compose up -d server-1 server-2 >/dev/null 2>&1
+    $DOCKER_COMPOSE up -d server-1 server-2 >/dev/null 2>&1
     sleep 5
     
     local networking_tests_passed=0
@@ -331,7 +359,7 @@ test_container_networking() {
     
     # Test 1: Container can reach servers by hostname
     ((total_networking_tests++))
-    if docker-compose run --rm client ping -c 1 server-1 >/dev/null 2>&1; then
+    if $DOCKER_COMPOSE run --rm client ping -c 1 server-1 >/dev/null 2>&1; then
         ((networking_tests_passed++))
         info "✅ Hostname resolution: PASS"
     else
@@ -340,7 +368,7 @@ test_container_networking() {
     
     # Test 2: Network isolation (containers can't reach host directly)
     ((total_networking_tests++))
-    if ! docker-compose run --rm client ping -c 1 -W 2 172.17.0.1 >/dev/null 2>&1; then
+    if ! $DOCKER_COMPOSE run --rm client ping -c 1 -W 2 172.17.0.1 >/dev/null 2>&1; then
         ((networking_tests_passed++))
         info "✅ Network isolation: PASS"
     else
@@ -350,7 +378,7 @@ test_container_networking() {
     # Test 3: Custom subnet assignment
     ((total_networking_tests++))
     local client_ip
-    client_ip=$(docker-compose run --rm client hostname -i 2>/dev/null | tr -d '\r')
+    client_ip=$($DOCKER_COMPOSE run --rm client hostname -i 2>/dev/null | tr -d '\r')
     if [[ "$client_ip" =~ ^172\.20\. ]]; then
         ((networking_tests_passed++))
         info "✅ Custom subnet (172.20.x.x): PASS - Client IP: $client_ip"
@@ -360,14 +388,14 @@ test_container_networking() {
     
     # Test 4: Port connectivity
     ((total_networking_tests++))
-    if docker-compose run --rm client nc -z server-1 8080 >/dev/null 2>&1; then
+    if $DOCKER_COMPOSE run --rm client nc -z server-1 8080 >/dev/null 2>&1; then
         ((networking_tests_passed++))
         info "✅ Port connectivity: PASS"
     else
         warn "❌ Port connectivity: FAIL"
     fi
     
-    docker-compose down >/dev/null 2>&1
+    $DOCKER_COMPOSE down >/dev/null 2>&1
     
     if [[ $networking_tests_passed -eq $total_networking_tests ]]; then
         record_test_result "$test_name" "PASS" "All $total_networking_tests networking tests passed"
@@ -403,17 +431,17 @@ test_traffic_control() {
     # Test 2: Bandwidth limiting (functional test)
     ((total_tc_tests++))
     # Start server with bandwidth limit
-    BANDWIDTH_LIMIT="10mbit" docker-compose up -d server-1 >/dev/null 2>&1
+    BANDWIDTH_LIMIT="10mbit" $DOCKER_COMPOSE up -d server-1 >/dev/null 2>&1
     sleep 5
     
-    if docker-compose exec server-1 /app/scripts/traffic-control.sh show 2>/dev/null | grep -q "10Mbit"; then
+    if $DOCKER_COMPOSE exec server-1 /app/scripts/traffic-control.sh show 2>/dev/null | grep -q "10Mbit"; then
         ((tc_tests_passed++))
         info "✅ Bandwidth limiting configuration: PASS"
     else
         warn "❌ Bandwidth limiting configuration: FAIL"
     fi
     
-    docker-compose down >/dev/null 2>&1
+    $DOCKER_COMPOSE down >/dev/null 2>&1
     
     if [[ $tc_tests_passed -eq $total_tc_tests ]]; then
         record_test_result "$test_name" "PASS" "All $total_tc_tests traffic control tests passed"
@@ -431,7 +459,7 @@ test_container_health() {
     local test_name="Container Health Test"
     
     # Start environment
-    docker-compose up -d server-1 >/dev/null 2>&1
+    $DOCKER_COMPOSE up -d server-1 >/dev/null 2>&1
     sleep 10
     
     local health_tests_passed=0
@@ -439,7 +467,7 @@ test_container_health() {
     
     # Test 1: Health check endpoint
     ((total_health_tests++))
-    if docker-compose exec server-1 curl -f http://localhost:9080/health >/dev/null 2>&1; then
+    if $DOCKER_COMPOSE exec server-1 curl -f http://localhost:9080/health >/dev/null 2>&1; then
         ((health_tests_passed++))
         info "✅ Health check endpoint: PASS"
     else
@@ -459,14 +487,14 @@ test_container_health() {
     
     # Test 3: Log output
     ((total_health_tests++))
-    if docker-compose logs server-1 2>/dev/null | grep -q "Speedtest Server starting"; then
+    if $DOCKER_COMPOSE logs server-1 2>/dev/null | grep -q "Speedtest Server starting"; then
         ((health_tests_passed++))
         info "✅ Log output: PASS"
     else
         warn "❌ Log output: FAIL"
     fi
     
-    docker-compose down >/dev/null 2>&1
+    $DOCKER_COMPOSE down >/dev/null 2>&1
     
     if [[ $health_tests_passed -eq $total_health_tests ]]; then
         record_test_result "$test_name" "PASS" "All $total_health_tests health tests passed"

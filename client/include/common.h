@@ -5,6 +5,7 @@
 #include <vector>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 
 namespace speedtest {
 
