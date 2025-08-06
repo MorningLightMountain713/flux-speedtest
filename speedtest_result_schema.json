@@ -1,0 +1,326 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Multi-Peer Speedtest Result Schema",
+  "description": "Comprehensive schema for BitTorrent-like multi-peer speedtest results",
+  "type": "object",
+  "required": ["metadata", "test_configuration", "results"],
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "description": "Test execution metadata and system information",
+      "required": ["version", "timestamp", "client_id", "test_duration_seconds"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "description": "Speedtest client version",
+          "example": "2.0.0"
+        },
+        "protocol_version": {
+          "type": "string", 
+          "description": "Communication protocol version",
+          "example": "2.0"
+        },
+        "client_id": {
+          "type": "string",
+          "description": "Unique identifier for this test client",
+          "example": "multi_peer_speedtest_20250106_153045"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 timestamp when test was executed",
+          "example": "2025-01-06T15:30:45.123Z"
+        },
+        "test_duration_seconds": {
+          "type": "number",
+          "description": "Actual total test duration in seconds",
+          "minimum": 0,
+          "example": 10.247
+        },
+        "system_info": {
+          "type": "object",
+          "description": "Client system information",
+          "properties": {
+            "os": {"type": "string", "example": "Linux"},
+            "architecture": {"type": "string", "example": "x86_64"},
+            "cpu_cores": {"type": "integer", "example": 8},
+            "available_memory_gb": {"type": "number", "example": 16.0}
+          }
+        }
+      }
+    },
+    "test_configuration": {
+      "type": "object",
+      "description": "Configuration parameters used for this test",
+      "required": ["test_mode", "target_peer_count", "chunk_size_bytes"],
+      "properties": {
+        "test_mode": {
+          "type": "string",
+          "enum": ["upload", "download", "bidirectional"],
+          "description": "Type of speedtest performed"
+        },
+        "target_peer_count": {
+          "type": "integer",
+          "description": "Number of peers requested for testing",
+          "minimum": 1,
+          "example": 3
+        },
+        "chunk_size_bytes": {
+          "type": "integer",
+          "description": "Size of data chunks in bytes",
+          "minimum": 1024,
+          "example": 65536
+        },
+        "test_duration_requested_seconds": {
+          "type": "integer",
+          "description": "Requested test duration per direction",
+          "minimum": 1,
+          "example": 10
+        },
+        "peer_selection_strategy": {
+          "type": "string",
+          "enum": ["equal_distribution", "performance_based", "optimistic_choking", "round_robin"],
+          "description": "BitTorrent-like peer selection algorithm used"
+        }
+      }
+    },
+    "results": {
+      "type": "object",
+      "description": "Comprehensive test results and performance metrics",
+      "required": ["summary", "peer_results"],
+      "properties": {
+        "summary": {
+          "type": "object",
+          "description": "Aggregate results across all peers",
+          "required": ["successful_peers", "failed_peers"],
+          "properties": {
+            "successful_peers": {
+              "type": "integer",
+              "description": "Number of peers that completed testing successfully",
+              "minimum": 0,
+              "example": 3
+            },
+            "failed_peers": {
+              "type": "integer", 
+              "description": "Number of peers that failed during testing",
+              "minimum": 0,
+              "example": 0
+            },
+            "total_bytes_transferred": {
+              "type": "integer",
+              "description": "Total bytes transferred across all peers",
+              "minimum": 0,
+              "example": 2147483648
+            },
+            "upload_performance": {
+              "type": "object",
+              "description": "Aggregate upload performance metrics",
+              "properties": {
+                "aggregate_speed_mbps": {
+                  "type": "number",
+                  "description": "Combined upload speed across all peers in Mbps",
+                  "minimum": 0,
+                  "example": 28050.5
+                },
+                "total_bytes_uploaded": {
+                  "type": "integer",
+                  "description": "Total bytes uploaded across all peers",
+                  "minimum": 0,
+                  "example": 1073741824
+                },
+                "best_peer_speed_mbps": {
+                  "type": "number",
+                  "description": "Highest individual peer upload speed",
+                  "minimum": 0,
+                  "example": 9608.3
+                },
+                "best_peer_id": {
+                  "type": "string",
+                  "description": "Identifier of best performing upload peer",
+                  "example": "127.0.0.1:8080"
+                }
+              }
+            },
+            "download_performance": {
+              "type": "object",
+              "description": "Aggregate download performance metrics", 
+              "properties": {
+                "aggregate_speed_mbps": {
+                  "type": "number",
+                  "description": "Combined download speed across all peers in Mbps",
+                  "minimum": 0,
+                  "example": 25133.1
+                },
+                "total_bytes_downloaded": {
+                  "type": "integer",
+                  "description": "Total bytes downloaded across all peers",
+                  "minimum": 0,
+                  "example": 1073741824
+                },
+                "best_peer_speed_mbps": {
+                  "type": "number", 
+                  "description": "Highest individual peer download speed",
+                  "minimum": 0,
+                  "example": 8451.4
+                },
+                "best_peer_id": {
+                  "type": "string",
+                  "description": "Identifier of best performing download peer",
+                  "example": "127.0.0.1:8080"
+                }
+              }
+            },
+            "combined_bandwidth_mbps": {
+              "type": "number",
+              "description": "Total bandwidth (upload + download) in Mbps",
+              "minimum": 0,
+              "example": 53183.6
+            }
+          }
+        },
+        "peer_results": {
+          "type": "array",
+          "description": "Individual results for each peer tested",
+          "items": {
+            "type": "object",
+            "required": ["peer_id", "connection_successful"],
+            "properties": {
+              "peer_id": {
+                "type": "string",
+                "description": "Unique identifier for this peer",
+                "example": "127.0.0.1:8080"
+              },
+              "peer_endpoint": {
+                "type": "object",
+                "description": "Network endpoint information",
+                "properties": {
+                  "address": {"type": "string", "example": "127.0.0.1"},
+                  "control_port": {"type": "integer", "example": 8080},
+                  "data_port": {"type": "integer", "example": 8081}
+                }
+              },
+              "connection_successful": {
+                "type": "boolean",
+                "description": "Whether connection to this peer was successful"
+              },
+              "connection_latency_ms": {
+                "type": "number",
+                "description": "Time to establish connection in milliseconds",
+                "minimum": 0,
+                "example": 2.5
+              },
+              "upload_metrics": {
+                "type": "object",
+                "description": "Upload performance metrics for this peer",
+                "properties": {
+                  "speed_mbps": {
+                    "type": "number",
+                    "description": "Upload speed to this peer in Mbps",
+                    "minimum": 0,
+                    "example": 9608.3
+                  },
+                  "bytes_transferred": {
+                    "type": "integer",
+                    "description": "Bytes uploaded to this peer",
+                    "minimum": 0,
+                    "example": 357913600
+                  },
+                  "chunks_transferred": {
+                    "type": "integer",
+                    "description": "Number of chunks uploaded to this peer",
+                    "minimum": 0,
+                    "example": 5465
+                  },
+                  "test_duration_seconds": {
+                    "type": "number",
+                    "description": "Actual upload test duration for this peer",
+                    "minimum": 0,
+                    "example": 10.012
+                  },
+                  "efficiency_percentage": {
+                    "type": "number",
+                    "description": "Upload efficiency (actual vs theoretical)",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "example": 98.7
+                  }
+                }
+              },
+              "download_metrics": {
+                "type": "object",
+                "description": "Download performance metrics for this peer",
+                "properties": {
+                  "speed_mbps": {
+                    "type": "number",
+                    "description": "Download speed from this peer in Mbps",
+                    "minimum": 0,
+                    "example": 8451.4
+                  },
+                  "bytes_transferred": {
+                    "type": "integer",
+                    "description": "Bytes downloaded from this peer",
+                    "minimum": 0,
+                    "example": 315524096
+                  },
+                  "chunks_received": {
+                    "type": "integer",
+                    "description": "Number of chunks received from this peer",
+                    "minimum": 0,
+                    "example": 4817
+                  },
+                  "test_duration_seconds": {
+                    "type": "number",
+                    "description": "Actual download test duration for this peer",
+                    "minimum": 0,
+                    "example": 10.008
+                  },
+                  "efficiency_percentage": {
+                    "type": "number",
+                    "description": "Download efficiency (actual vs theoretical)",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "example": 99.2
+                  }
+                }
+              },
+              "peer_ranking": {
+                "type": "object",
+                "description": "BitTorrent-like peer performance ranking",
+                "properties": {
+                  "performance_score": {
+                    "type": "number",
+                    "description": "Overall performance score (0.0-1.0)",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "example": 0.87
+                  },
+                  "reliability_score": {
+                    "type": "number",
+                    "description": "Connection reliability score (0.0-1.0)",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "example": 1.0
+                  },
+                  "peer_category": {
+                    "type": "string",
+                    "enum": ["top_performer", "active", "evaluating", "poor_performer"],
+                    "description": "BitTorrent-like peer classification"
+                  }
+                }
+              },
+              "error_info": {
+                "type": "object",
+                "description": "Error information if connection/test failed",
+                "properties": {
+                  "error_code": {"type": "string", "example": "CONNECTION_TIMEOUT"},
+                  "error_message": {"type": "string", "example": "Failed to connect to peer within 10 seconds"},
+                  "error_timestamp": {"type": "string", "format": "date-time"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "speedtest-server",
+  "version": "1.0.0",
+  "description": "BitTorrent-like speedtest server implementation",
+  "main": "src/connection-manager.js",
+  "scripts": {
+    "start": "node src/connection-manager.js",
+    "test": "jest",
+    "build": "npm run validate-protocol && npm run test",
+    "validate-protocol": "node scripts/validate-protocol.js"
+  },
+  "dependencies": {
+    "performance-now": "^2.1.0",
+    "uuid": "^8.3.2"
+  },
+  "devDependencies": {
+    "jest": "^27.0.0",
+    "supertest": "^6.1.0"
+  },
+  "engines": {
+    "node": ">=16.17.1"
+  }
+}

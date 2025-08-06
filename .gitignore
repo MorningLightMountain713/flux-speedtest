@@ -1,0 +1,42 @@
+# Build artifacts
+speedtest-client
+*.o
+*.exe
+
+# Logs
+*.log
+logs/
+
+# Process IDs
+*.pid
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# MCP storage and temporary files
+claude-code-storage/
+.claude/
+.mcp.json
+
+# Temporary files
+tmp/
+temp/
