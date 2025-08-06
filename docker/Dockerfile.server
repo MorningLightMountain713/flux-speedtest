@@ -1,0 +1,102 @@
+# BitTorrent-like Speedtest Server Dockerfile
+FROM node:18-alpine
+
+# Install system dependencies for traffic control
+RUN apk add --no-cache \
+    iproute2 \
+    iperf3 \
+    tcpdump \
+    curl \
+    bash \
+    coreutils \
+    dumb-init
+
+# Create non-root user
+RUN adduser -D -s /bin/bash speedtest
+
+# Create application directories
+RUN mkdir -p /app/server /app/scripts /app/config /app/logs
+WORKDIR /app
+
+# Copy server source code
+COPY server/package*.json ./server/
+COPY server/src/ ./server/src/
+COPY server/config/ ./server/config/ 
+
+# Install Node.js dependencies
+RUN cd server && npm ci --only=production
+
+# Copy network configuration scripts
+COPY docker/scripts/network-setup.sh ./scripts/
+COPY docker/scripts/traffic-control.sh ./scripts/
+COPY docker/scripts/server-entrypoint.sh ./scripts/
+
+# Make scripts executable
+RUN chmod +x ./scripts/*.sh
+
+# Create server configuration template
+RUN echo '# Server configuration for speedtest server' > /app/config/server.conf && \
+    echo '# Environment variables can override these defaults' >> /app/config/server.conf && \
+    echo '' >> /app/config/server.conf && \
+    echo '# Server ports' >> /app/config/server.conf && \
+    echo 'CONTROL_PORT=${CONTROL_PORT:-8080}' >> /app/config/server.conf && \
+    echo 'DATA_PORT=${DATA_PORT:-8081}' >> /app/config/server.conf && \
+    echo '' >> /app/config/server.conf && \
+    echo '# Performance settings' >> /app/config/server.conf && \
+    echo 'MAX_CONNECTIONS=${MAX_CONNECTIONS:-100}' >> /app/config/server.conf && \
+    echo 'CHUNK_SIZE=${CHUNK_SIZE:-65536}' >> /app/config/server.conf && \
+    echo 'BUFFER_SIZE=${BUFFER_SIZE:-1048576}' >> /app/config/server.conf && \
+    echo '' >> /app/config/server.conf && \
+    echo '# Network simulation settings' >> /app/config/server.conf && \
+    echo 'BANDWIDTH_LIMIT=${BANDWIDTH_LIMIT:-1000mbit}' >> /app/config/server.conf && \
+    echo 'LATENCY_MS=${LATENCY_MS:-0}' >> /app/config/server.conf && \
+    echo 'PACKET_LOSS=${PACKET_LOSS:-0}' >> /app/config/server.conf && \
+    echo 'JITTER_MS=${JITTER_MS:-0}' >> /app/config/server.conf && \
+    echo '' >> /app/config/server.conf && \
+    echo '# Logging' >> /app/config/server.conf && \
+    echo 'LOG_LEVEL=${LOG_LEVEL:-info}' >> /app/config/server.conf && \
+    echo 'LOG_FILE=${LOG_FILE:-/app/logs/server.log}' >> /app/config/server.conf
+
+# Copy comprehensive network conditions configuration
+COPY docker/network-conditions.json /app/config/network-conditions.json
+
+# Set ownership
+RUN chown -R speedtest:speedtest /app
+
+# Switch to non-root user for security
+USER speedtest
+
+# Environment variables with defaults
+ENV NODE_ENV="production"
+ENV CONTROL_PORT="8080"
+ENV DATA_PORT="8081"
+ENV MAX_CONNECTIONS="100"
+ENV CHUNK_SIZE="65536"
+ENV BUFFER_SIZE="1048576"
+ENV BANDWIDTH_LIMIT="1000mbit"
+ENV LATENCY_MS="0"
+ENV PACKET_LOSS="0"
+ENV JITTER_MS="0"
+ENV NETWORK_PRESET=""
+ENV LOG_LEVEL="info"
+ENV LOG_FILE="/app/logs/server.log"
+
+# Expose ports (configurable via environment)
+EXPOSE 8080 8081
+
+# Health check endpoint
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:${CONTROL_PORT}/health || exit 1
+
+# Use dumb-init to handle signals properly
+ENTRYPOINT ["/usr/bin/dumb-init", "--"]
+
+# Default startup command
+CMD ["/app/scripts/server-entrypoint.sh"]
+
+# Labels
+LABEL maintainer="Speedtest Framework" \
+      version="1.0" \
+      description="BitTorrent-like Speedtest Server with Traffic Control" \
+      org.opencontainers.image.title="Speedtest Server" \
+      org.opencontainers.image.description="High-performance speedtest server with network simulation"

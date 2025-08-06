@@ -1,0 +1,204 @@
+# BitTorrent-like Speedtest Framework - Docker Compose Configuration
+# Supports 1 client testing against multiple servers with network simulation
+version: '3.8'
+
+networks:
+  speedtest-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+          gateway: 172.20.0.1
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "true"
+      com.docker.network.bridge.enable_ip_masquerade: "true"
+
+volumes:
+  results-volume:
+    driver: local
+  logs-volume:
+    driver: local
+
+services:
+  # Base server template - use for scaling
+  server-template: &server-template
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.server
+    networks:
+      speedtest-net:
+    volumes:
+      - logs-volume:/app/logs
+      - ./config:/app/config:ro
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - NODE_ENV=production
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - MAX_CONNECTIONS=${MAX_CONNECTIONS:-100}
+      - CHUNK_SIZE=${CHUNK_SIZE:-65536}
+      - BUFFER_SIZE=${BUFFER_SIZE:-1048576}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:$$CONTROL_PORT/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  # Primary server (high-performance fiber)
+  server-1:
+    <<: *server-template
+    container_name: speedtest-server-1
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.10
+    environment:
+      - CONTROL_PORT=8080
+      - DATA_PORT=8081
+      - NETWORK_PRESET=  # Empty to disable traffic control
+      - SERVER_ID=server-1
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+
+  # Secondary server (cable connection)
+  server-2:
+    <<: *server-template
+    container_name: speedtest-server-2
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.11
+    environment:
+      - CONTROL_PORT=8082
+      - DATA_PORT=8083
+      - NETWORK_PRESET=cable
+      - SERVER_ID=server-2
+    ports:
+      - "8082:8082"
+      - "8083:8083"
+
+  # Tertiary server (DSL connection)
+  server-3:
+    <<: *server-template
+    container_name: speedtest-server-3
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.12
+    environment:
+      - CONTROL_PORT=8084
+      - DATA_PORT=8085
+      - NETWORK_PRESET=dsl
+      - SERVER_ID=server-3
+    ports:
+      - "8084:8084"
+      - "8085:8085"
+
+  # Additional servers for stress testing (4-10)
+  server-4:
+    <<: *server-template
+    container_name: speedtest-server-4
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.13
+    environment:
+      - CONTROL_PORT=8086
+      - DATA_PORT=8087
+      - NETWORK_PRESET=mobile_4g
+      - SERVER_ID=server-4
+    ports:
+      - "8086:8086"
+      - "8087:8087"
+    profiles: ["stress-test", "large-scale"]
+
+  server-5:
+    <<: *server-template
+    container_name: speedtest-server-5
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.14
+    environment:
+      - CONTROL_PORT=8088
+      - DATA_PORT=8089
+      - NETWORK_PRESET=mobile_3g
+      - SERVER_ID=server-5
+    ports:
+      - "8088:8088"
+      - "8089:8089"
+    profiles: ["stress-test", "large-scale"]
+
+  # Test client
+  client:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.client
+    container_name: speedtest-client
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.2.10
+    volumes:
+      - results-volume:/app/results
+      - ./config:/app/config:ro
+    cap_add:
+      - NET_ADMIN
+    depends_on:
+      - server-1
+      - server-2 
+      - server-3
+    environment:
+      - SPEEDTEST_SERVERS=server-1:8080,server-2:8082,server-3:8084
+      - SPEEDTEST_MODE=${SPEEDTEST_MODE:-bidirectional}
+      - SPEEDTEST_DURATION=${SPEEDTEST_DURATION:-10}
+      - SPEEDTEST_PEERS=${SPEEDTEST_PEERS:-3}
+      - SPEEDTEST_CHUNK_SIZE=${SPEEDTEST_CHUNK_SIZE:-65536}
+      - JSON_OUTPUT=${JSON_OUTPUT:-false}
+      - BANDWIDTH_LIMIT=${CLIENT_BANDWIDTH_LIMIT:-1000mbit}
+      - LATENCY_MS=${CLIENT_LATENCY_MS:-0}
+      - PACKET_LOSS=${CLIENT_PACKET_LOSS:-0}
+      - JITTER_MS=${CLIENT_JITTER_MS:-0}
+    profiles: ["default", "stress-test", "large-scale"]
+    restart: "no"
+
+  # Network monitoring service (optional)
+  monitor:
+    image: alpine:3.18
+    container_name: speedtest-monitor
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.3.10
+    volumes:
+      - logs-volume:/logs
+      - ./scripts:/scripts:ro
+    cap_add:
+      - NET_ADMIN
+    command: |
+      sh -c '
+        apk add --no-cache tcpdump iperf3 curl netcat-openbsd &&
+        echo "Network monitoring service started" &&
+        tail -f /dev/null
+      '
+    profiles: ["monitoring", "debug"]
+    restart: unless-stopped
+
+# Additional compose files for different scenarios
+---
+# docker-compose.stress-test.yml - for 20+ server stress testing
+version: '3.8'
+
+x-server-template: &server-stress
+  <<: *server-template
+  profiles: ["stress-test"]
+
+services:
+  # Servers 6-25 for stress testing
+  server-6: { <<: *server-stress, container_name: speedtest-server-6, networks: { speedtest-net: { ipv4_address: 172.20.1.15 } }, environment: [CONTROL_PORT=8090, DATA_PORT=8091, NETWORK_PRESET=fiber, SERVER_ID=server-6], ports: ["8090:8090", "8091:8091"] }
+  server-7: { <<: *server-stress, container_name: speedtest-server-7, networks: { speedtest-net: { ipv4_address: 172.20.1.16 } }, environment: [CONTROL_PORT=8092, DATA_PORT=8093, NETWORK_PRESET=cable, SERVER_ID=server-7], ports: ["8092:8092", "8093:8093"] }
+  server-8: { <<: *server-stress, container_name: speedtest-server-8, networks: { speedtest-net: { ipv4_address: 172.20.1.17 } }, environment: [CONTROL_PORT=8094, DATA_PORT=8095, NETWORK_PRESET=dsl, SERVER_ID=server-8], ports: ["8094:8094", "8095:8095"] }
+  server-9: { <<: *server-stress, container_name: speedtest-server-9, networks: { speedtest-net: { ipv4_address: 172.20.1.18 } }, environment: [CONTROL_PORT=8096, DATA_PORT=8097, NETWORK_PRESET=mobile_4g, SERVER_ID=server-9], ports: ["8096:8096", "8097:8097"] }
+  server-10: { <<: *server-stress, container_name: speedtest-server-10, networks: { speedtest-net: { ipv4_address: 172.20.1.19 } }, environment: [CONTROL_PORT=8098, DATA_PORT=8099, NETWORK_PRESET=mobile_3g, SERVER_ID=server-10], ports: ["8098:8098", "8099:8099"] }
+
+  # Override client for stress test
+  client:
+    environment:
+      - SPEEDTEST_SERVERS=server-1:8080,server-2:8082,server-3:8084,server-4:8086,server-5:8088,server-6:8090,server-7:8092,server-8:8094,server-9:8096,server-10:8098
+      - SPEEDTEST_PEERS=10

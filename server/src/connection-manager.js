@@ -318,7 +318,12 @@ class ConnectionManager extends EventEmitter {
 
 // Main entry point
 if (require.main === module) {
-    const manager = new ConnectionManager();
+    const config = {
+        controlPort: parseInt(process.env.CONTROL_PORT) || 8080,
+        dataPort: parseInt(process.env.DATA_PORT) || 8081,
+        maxConnections: parseInt(process.env.MAX_CONNECTIONS) || 1000
+    };
+    const manager = new ConnectionManager(config);
     
     // Graceful shutdown handling
     process.on('SIGINT', async () => {

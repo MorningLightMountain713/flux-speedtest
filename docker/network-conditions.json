@@ -1,0 +1,46 @@
+{
+  "presets": {
+    "fiber": {
+      "bandwidth": "1000mbit",
+      "latency": "5ms",
+      "loss": "0.01%",
+      "jitter": "1ms"
+    },
+    "cable": {
+      "bandwidth": "100mbit", 
+      "latency": "20ms",
+      "loss": "0.1%",
+      "jitter": "5ms"
+    },
+    "dsl": {
+      "bandwidth": "25mbit",
+      "latency": "50ms", 
+      "loss": "0.5%",
+      "jitter": "10ms"
+    },
+    "mobile_4g": {
+      "bandwidth": "50mbit",
+      "latency": "100ms",
+      "loss": "1%",
+      "jitter": "20ms"
+    },
+    "mobile_3g": {
+      "bandwidth": "5mbit",
+      "latency": "200ms",
+      "loss": "2%",
+      "jitter": "50ms"
+    },
+    "satellite": {
+      "bandwidth": "20mbit",
+      "latency": "500ms",
+      "loss": "0.5%", 
+      "jitter": "100ms"
+    },
+    "congested": {
+      "bandwidth": "10mbit",
+      "latency": "100ms",
+      "loss": "5%",
+      "jitter": "30ms"
+    }
+  }
+}

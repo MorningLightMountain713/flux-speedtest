@@ -1,0 +1,191 @@
+# Docker Compose Override for Stress Testing
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.stress-test.yml --profile stress-test up
+version: '3.8'
+
+services:
+  # Additional servers for stress testing (11-25)
+  server-11:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-11
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.20
+    environment:
+      - CONTROL_PORT=8100
+      - DATA_PORT=8101
+      - NETWORK_PRESET=satellite
+      - SERVER_ID=server-11
+    ports:
+      - "8100:8100"
+      - "8101:8101"
+
+  server-12:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-12
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.21
+    environment:
+      - CONTROL_PORT=8102
+      - DATA_PORT=8103
+      - NETWORK_PRESET=congested
+      - SERVER_ID=server-12
+    ports:
+      - "8102:8102"
+      - "8103:8103"
+
+  # Servers 13-25 with varying network conditions
+  server-13:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-13
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.22
+    environment:
+      - CONTROL_PORT=8104
+      - DATA_PORT=8105
+      - BANDWIDTH_LIMIT=500mbit
+      - LATENCY_MS=25ms
+      - PACKET_LOSS=0.2%
+      - SERVER_ID=server-13
+    ports:
+      - "8104:8104"
+      - "8105:8105"
+
+  server-14:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-14
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.23
+    environment:
+      - CONTROL_PORT=8106
+      - DATA_PORT=8107
+      - BANDWIDTH_LIMIT=200mbit
+      - LATENCY_MS=75ms
+      - PACKET_LOSS=1%
+      - SERVER_ID=server-14
+    ports:
+      - "8106:8106"
+      - "8107:8107"
+
+  server-15:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-15
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.24
+    environment:
+      - CONTROL_PORT=8108
+      - DATA_PORT=8109
+      - BANDWIDTH_LIMIT=100mbit
+      - LATENCY_MS=150ms
+      - PACKET_LOSS=3%
+      - SERVER_ID=server-15
+    ports:
+      - "8108:8108"
+      - "8109:8109"
+
+  # Continue pattern for servers 16-25
+  server-16:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-16
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.25
+    environment:
+      - CONTROL_PORT=8110
+      - DATA_PORT=8111
+      - NETWORK_PRESET=fiber
+      - SERVER_ID=server-16
+    ports:
+      - "8110:8110"
+      - "8111:8111"
+
+  server-17:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-17
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.26
+    environment:
+      - CONTROL_PORT=8112
+      - DATA_PORT=8113
+      - NETWORK_PRESET=cable
+      - SERVER_ID=server-17
+    ports:
+      - "8112:8112"
+      - "8113:8113"
+
+  server-18:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-18
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.27
+    environment:
+      - CONTROL_PORT=8114
+      - DATA_PORT=8115
+      - NETWORK_PRESET=dsl
+      - SERVER_ID=server-18
+    ports:
+      - "8114:8114"
+      - "8115:8115"
+
+  server-19:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-19
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.28
+    environment:
+      - CONTROL_PORT=8116
+      - DATA_PORT=8117
+      - NETWORK_PRESET=mobile_4g
+      - SERVER_ID=server-19
+    ports:
+      - "8116:8116"
+      - "8117:8117"
+
+  server-20:
+    extends:
+      service: server-template
+      file: docker-compose.yml
+    container_name: speedtest-server-20
+    networks:
+      speedtest-net:
+        ipv4_address: 172.20.1.29
+    environment:
+      - CONTROL_PORT=8118
+      - DATA_PORT=8119
+      - NETWORK_PRESET=mobile_3g
+      - SERVER_ID=server-20
+    ports:
+      - "8118:8118"
+      - "8119:8119"
+
+  # Override client configuration for stress test
+  client:
+    environment:
+      - SPEEDTEST_SERVERS=server-1:8080,server-2:8082,server-3:8084,server-4:8086,server-5:8088,server-6:8090,server-7:8092,server-8:8094,server-9:8096,server-10:8098,server-11:8100,server-12:8102,server-13:8104,server-14:8106,server-15:8108,server-16:8110,server-17:8112,server-18:8114,server-19:8116,server-20:8118
+      - SPEEDTEST_PEERS=20
+      - SPEEDTEST_DURATION=30
+      - JSON_OUTPUT=true

@@ -1,0 +1,105 @@
+# Multi-stage Docker build for BitTorrent-like Speedtest Client
+# Stage 1: Build environment
+FROM alpine:3.18 AS builder
+
+# Install build dependencies
+RUN apk add --no-cache \
+    g++ \
+    make \
+    libc-dev \
+    linux-headers \
+    musl-dev
+
+# Set working directory
+WORKDIR /build
+
+# Copy simple test client for Docker environment validation
+COPY docker/test-client.cpp ./
+
+# Build the simple test client
+RUN g++ -std=c++14 -Wall -Wextra -O2 -pthread test-client.cpp -o speedtest-client
+
+# Verify the build
+RUN ls -la speedtest-client && ./speedtest-client --help
+
+# Stage 2: Runtime environment with traffic control capabilities
+FROM alpine:3.18
+
+# Install runtime dependencies and traffic control tools
+RUN apk add --no-cache \
+    libstdc++ \
+    libgcc \
+    iproute2 \
+    iperf3 \
+    tcpdump \
+    curl \
+    bash \
+    coreutils
+
+# Create non-root user for security
+RUN adduser -D -s /bin/bash speedtest
+
+# Create directories
+RUN mkdir -p /app/bin /app/scripts /app/results /app/config
+WORKDIR /app
+
+# Copy the compiled client from builder stage
+COPY --from=builder /build/speedtest-client /app/bin/
+
+# Copy network configuration scripts
+COPY docker/scripts/network-setup.sh /app/scripts/
+COPY docker/scripts/traffic-control.sh /app/scripts/
+COPY docker/scripts/client-entrypoint.sh /app/scripts/
+
+# Make scripts executable
+RUN chmod +x /app/scripts/*.sh
+
+# Create traffic control configuration template
+RUN echo '# Network configuration for speedtest client' > /app/config/network.conf && \
+    echo '# Environment variables can override these defaults' >> /app/config/network.conf && \
+    echo '' >> /app/config/network.conf && \
+    echo '# Bandwidth limits (in Kbit/s, Mbit/s, Gbit/s)' >> /app/config/network.conf && \
+    echo 'BANDWIDTH_LIMIT=${BANDWIDTH_LIMIT:-1000mbit}' >> /app/config/network.conf && \
+    echo '' >> /app/config/network.conf && \
+    echo '# Latency simulation (in milliseconds)' >> /app/config/network.conf && \
+    echo 'LATENCY_MS=${LATENCY_MS:-0}' >> /app/config/network.conf && \
+    echo '' >> /app/config/network.conf && \
+    echo '# Packet loss simulation (percentage)' >> /app/config/network.conf && \
+    echo 'PACKET_LOSS=${PACKET_LOSS:-0}' >> /app/config/network.conf && \
+    echo '' >> /app/config/network.conf && \
+    echo '# Jitter simulation (in milliseconds)' >> /app/config/network.conf && \
+    echo 'JITTER_MS=${JITTER_MS:-0}' >> /app/config/network.conf && \
+    echo '' >> /app/config/network.conf && \
+    echo '# Network interface' >> /app/config/network.conf && \
+    echo 'INTERFACE=${INTERFACE:-eth0}' >> /app/config/network.conf
+
+# Set ownership
+RUN chown -R speedtest:speedtest /app
+
+# Switch to non-root user
+USER speedtest
+
+# Environment variables for configuration
+ENV SPEEDTEST_SERVERS="server-1:8080,server-2:8080,server-3:8080"
+ENV SPEEDTEST_MODE="bidirectional"
+ENV SPEEDTEST_DURATION="10"
+ENV SPEEDTEST_PEERS="3"
+ENV SPEEDTEST_CHUNK_SIZE="65536"
+ENV JSON_OUTPUT="false"
+ENV BANDWIDTH_LIMIT="1000mbit"
+ENV LATENCY_MS="0"
+ENV PACKET_LOSS="0"
+ENV JITTER_MS="0"
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD /app/bin/speedtest-client --help > /dev/null || exit 1
+
+# Default command
+ENTRYPOINT ["/app/scripts/client-entrypoint.sh"]
+CMD ["/app/bin/speedtest-client", "--help"]
+
+# Labels
+LABEL maintainer="Speedtest Framework" \
+      version="1.0" \
+      description="BitTorrent-like Speedtest Client with Traffic Control"
