@@ -66,8 +66,21 @@ enum class ErrorCode {
     UNKNOWN_ERROR = 255
 };
 
-// Forward declaration for PeerMetrics
-struct PeerMetrics;
+// Peer performance metrics
+struct PeerMetrics {
+    double upload_throughput;      // Mbps - last measured upload speed
+    double download_throughput;    // Mbps - last measured download speed  
+    double avg_latency;           // milliseconds - connection latency
+    double reliability_score;     // 0.0-1.0 - success rate over time
+    size_t total_tests;          // number of tests performed with this peer
+    size_t successful_tests;     // number of successful tests
+    Timestamp last_tested;       // when this peer was last used
+    Timestamp last_updated;      // when metrics were last updated
+    
+    PeerMetrics() 
+        : upload_throughput(0.0), download_throughput(0.0), avg_latency(0.0)
+        , reliability_score(1.0), total_tests(0), successful_tests(0) {}
+};
 
 // Peer information structure
 struct PeerInfo {
@@ -81,6 +94,9 @@ struct PeerInfo {
     Timestamp added_at;
     bool active;
     std::unique_ptr<PeerMetrics> metrics; // Performance tracking
+    
+    // Default constructor
+    PeerInfo();
     
     PeerInfo(const std::string& peer_id, const std::string& addr, 
              uint16_t ctrl_port, uint16_t data_port);

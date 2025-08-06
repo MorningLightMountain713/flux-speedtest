@@ -66,6 +66,10 @@ private:
         double score;
         bool is_active;
         Timestamp last_update;
+        
+        explicit PeerData(const PeerInfo& peer_info)
+            : info(peer_info), score(0.0), is_active(false), last_update(std::chrono::steady_clock::now()) {
+        }
     };
 
     SelectionCriteria criteria_;

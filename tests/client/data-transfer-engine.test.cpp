@@ -67,3 +67,18 @@ TEST(DataTransferEngine_BufferPoolConfiguration) {
 }
 
 } // namespace speedtest
+
+// Explicit test registration to avoid static initialization issues
+void registerTests() {
+    speedtest::test::g_test_cases.push_back({"DataTransferEngine_BasicCreation", speedtest::test_DataTransferEngine_BasicCreation});
+    speedtest::test::g_test_cases.push_back({"DataTransferEngine_ChunkSizeValidation", speedtest::test_DataTransferEngine_ChunkSizeValidation});
+    speedtest::test::g_test_cases.push_back({"DataTransferEngine_ChunkSizeConsistency", speedtest::test_DataTransferEngine_ChunkSizeConsistency});
+    speedtest::test::g_test_cases.push_back({"DataTransferEngine_Constants", speedtest::test_DataTransferEngine_Constants});
+    speedtest::test::g_test_cases.push_back({"DataTransferEngine_BufferPoolConfiguration", speedtest::test_DataTransferEngine_BufferPoolConfiguration});
+}
+
+// Run all tests
+int main() {
+    registerTests();
+    return speedtest::test::runAllTests();
+}

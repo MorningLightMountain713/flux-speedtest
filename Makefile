@@ -16,7 +16,7 @@ all: $(TARGET)
 
 # Clean build artifacts
 clean:
-	rm -f $(TARGET) *.o
+	rm -f $(TARGET) *.o test-circuit-breaker test-error-classifier test-retry-policy test-graceful-degradation
 
 # Remove legacy binaries (optional cleanup)
 clean-legacy:
@@ -34,7 +34,50 @@ uninstall:
 debug: CXXFLAGS += -g -DDEBUG
 debug: $(TARGET)
 
-# Test targets
+# Test compilation and execution targets
+TEST_INCLUDES = -Iinclude -Isrc
+TEST_LIBS = -pthread
+
+# Individual test compilation
+test-circuit-breaker: tests/error-handling/circuit-breaker.test.cpp src/error-handling/circuit-breaker.cpp src/test-framework.cpp
+	$(CXX) $(CXXFLAGS) $(TEST_INCLUDES) $^ -o test-circuit-breaker $(TEST_LIBS)
+
+test-error-classifier: tests/error-handling/error-classifier.test.cpp src/error-handling/error-classifier.cpp src/test-framework.cpp
+	$(CXX) $(CXXFLAGS) $(TEST_INCLUDES) $^ -o test-error-classifier $(TEST_LIBS)
+
+test-retry-policy: tests/error-handling/retry-policy.test.cpp src/error-handling/retry-policy.cpp src/error-handling/error-classifier.cpp src/test-framework.cpp
+	$(CXX) $(CXXFLAGS) $(TEST_INCLUDES) $^ -o test-retry-policy $(TEST_LIBS)
+
+test-graceful-degradation: tests/error-handling/graceful-degradation.test.cpp src/error-handling/graceful-degradation.cpp src/error-handling/circuit-breaker.cpp src/error-handling/error-classifier.cpp src/test-framework.cpp
+	$(CXX) $(CXXFLAGS) $(TEST_INCLUDES) $^ -o test-graceful-degradation $(TEST_LIBS)
+
+# Build all tests
+build-tests: test-circuit-breaker test-error-classifier test-retry-policy test-graceful-degradation
+
+# Run individual tests
+run-circuit-breaker-test: test-circuit-breaker
+	./test-circuit-breaker
+
+run-error-classifier-test: test-error-classifier
+	./test-error-classifier
+
+run-retry-policy-test: test-retry-policy
+	./test-retry-policy
+
+run-graceful-degradation-test: test-graceful-degradation
+	./test-graceful-degradation
+
+# Run all error handling tests
+run-tests: build-tests
+	@echo "Running Error Handling Framework Tests..."
+	@echo "========================================="
+	@./test-circuit-breaker && echo "✅ Circuit Breaker tests passed" || echo "❌ Circuit Breaker tests failed"
+	@./test-error-classifier && echo "✅ Error Classifier tests passed" || echo "❌ Error Classifier tests failed"
+	@./test-retry-policy && echo "✅ Retry Policy tests passed" || echo "❌ Retry Policy tests failed"
+	@./test-graceful-degradation && echo "✅ Graceful Degradation tests passed" || echo "❌ Graceful Degradation tests failed"
+	@echo "========================================="
+
+# Integration test targets
 test-upload: $(TARGET)
 	./$(TARGET) -u -p 1 -t 5
 
@@ -56,10 +99,20 @@ help:
 	@echo "  debug             - Build with debug symbols"
 	@echo "  install           - Install to /usr/local/bin"
 	@echo "  uninstall         - Remove from /usr/local/bin"
+	@echo ""
+	@echo "Unit Tests:"
+	@echo "  build-tests       - Build all error handling tests"
+	@echo "  run-tests         - Run all error handling tests"
+	@echo "  run-circuit-breaker-test    - Run circuit breaker tests"
+	@echo "  run-error-classifier-test   - Run error classifier tests"
+	@echo "  run-retry-policy-test       - Run retry policy tests"
+	@echo "  run-graceful-degradation-test - Run graceful degradation tests"
+	@echo ""
+	@echo "Integration Tests:"
 	@echo "  test-upload       - Run upload test"
 	@echo "  test-download     - Run download test"
 	@echo "  test-bidirectional - Run bidirectional test"
 	@echo "  test-json         - Run JSON output test"
 	@echo "  help              - Show this help message"
 
-.PHONY: all clean clean-legacy install uninstall debug test-upload test-download test-bidirectional test-json help
+.PHONY: all clean clean-legacy install uninstall debug build-tests run-tests run-circuit-breaker-test run-error-classifier-test run-retry-policy-test run-graceful-degradation-test test-upload test-download test-bidirectional test-json help

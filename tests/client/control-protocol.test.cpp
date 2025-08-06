@@ -47,3 +47,17 @@ TEST(ControlProtocol_MessageValidation) {
 }
 
 } // namespace speedtest
+
+// Explicit test registration to avoid static initialization issues
+void registerTests() {
+    speedtest::test::g_test_cases.push_back({"ControlProtocol_GeneratesUniqueClientIds", speedtest::test_ControlProtocol_GeneratesUniqueClientIds});
+    speedtest::test::g_test_cases.push_back({"ControlProtocol_GeneratesUniqueSessionIds", speedtest::test_ControlProtocol_GeneratesUniqueSessionIds});
+    speedtest::test::g_test_cases.push_back({"ControlProtocol_BasicProtocolCreation", speedtest::test_ControlProtocol_BasicProtocolCreation});
+    speedtest::test::g_test_cases.push_back({"ControlProtocol_MessageValidation", speedtest::test_ControlProtocol_MessageValidation});
+}
+
+// Run all tests
+int main() {
+    registerTests();
+    return speedtest::test::runAllTests();
+}

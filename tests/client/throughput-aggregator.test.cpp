@@ -75,3 +75,17 @@ TEST(ThroughputAggregator_MetricsValidation) {
 }
 
 } // namespace speedtest
+
+// Explicit test registration to avoid static initialization issues
+void registerTests() {
+    speedtest::test::g_test_cases.push_back({"ThroughputAggregator_BasicCreation", speedtest::test_ThroughputAggregator_BasicCreation});
+    speedtest::test::g_test_cases.push_back({"ThroughputAggregator_InitialState", speedtest::test_ThroughputAggregator_InitialState});
+    speedtest::test::g_test_cases.push_back({"ThroughputAggregator_PeerManagement", speedtest::test_ThroughputAggregator_PeerManagement});
+    speedtest::test::g_test_cases.push_back({"ThroughputAggregator_MetricsValidation", speedtest::test_ThroughputAggregator_MetricsValidation});
+}
+
+// Run all tests
+int main() {
+    registerTests();
+    return speedtest::test::runAllTests();
+}

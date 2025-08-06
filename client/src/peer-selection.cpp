@@ -20,11 +20,7 @@ void PeerSelection::addPeer(const PeerInfo& peer) {
         return; // Peer already exists
     }
     
-    auto peer_data = std::make_unique<PeerData>();
-    peer_data->info = peer;
-    peer_data->score = 0.0;
-    peer_data->is_active = false;
-    peer_data->last_update = std::chrono::steady_clock::now();
+    auto peer_data = std::make_unique<PeerData>(peer);
     
     // Initialize with estimated metrics
     peer_data->current_metrics.throughput = peer.estimated_throughput;
